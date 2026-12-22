@@ -53,15 +53,20 @@ def universe():
 
 def prices(tickers):
     import yfinance as yf
-    raw = yf.download(sorted(set(tickers)), period="2y", auto_adjust=False, actions=True,
-                      group_by="ticker", progress=False, threads=True)
-    out = {}
-    for t in set(tickers):
-        if t in raw.columns.get_level_values(0):
-            d = raw[t].dropna(subset=["Close", "Open"])
-            if len(d):
-                d.index = pd.to_datetime(d.index).tz_localize(None).normalize()
-                out[t] = d
+    out, todo = {}, sorted(set(tickers))
+    for threads in (True, False):                # second pass, one at a time, for any that Yahoo dropped
+        if not todo:
+            break
+        raw = yf.download(todo, period="2y", auto_adjust=False, actions=True, group_by="ticker",
+                          progress=False, threads=threads)
+        for t in todo:
+            if t in raw.columns.get_level_values(0):
+                d = raw[t].dropna(subset=["Close", "Open"])
+                if len(d):
+                    d.index = pd.to_datetime(d.index).tz_localize(None).normalize()
+                    out[t] = d
+        todo = [t for t in todo if t not in out]
+    print(f"Prices: {len(out)} loaded, missing {todo or 'none'}")
     return out
 
 
