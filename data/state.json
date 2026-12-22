@@ -14,5 +14,5 @@
  ],
  "trades": [],
  "market_view": "",
- "error": "Grok API 400: {\"code\":\"invalid-argument\",\"error\":\"Incorrect API key provided. You can obtain an API key from https://console.x.ai.\"}"
+ "error": "XAI_API_KEY does not look like an xAI key: it should start with xai- and have no spaces, quotes or = signs"
 }
