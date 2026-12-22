@@ -12,7 +12,7 @@ uni = {f"S{i}.NS": (f"Co {i}", f"Sec{i%6}") for i in range(60)}
 def frame(p0=500):
     c = p0*np.exp(np.cumsum(rng.normal(.0005, .015, len(days))))
     return pd.DataFrame({"Open": c*.999, "Close": c, "Volume": 5e6, "Dividends": 0.0, "Stock Splits": 0.0}, index=days)
-full = {t: frame() for t in [*uni, P.BENCH]}
+full = {t: frame() for t in [*uni, *P.ETFS]}
 upto = lambda n: {t: d.iloc[:n].copy() for t, d in full.items()}
 
 sent = {}
@@ -20,18 +20,29 @@ class Resp:
     ok = True
     def __init__(s, body): s.b = body
     def json(s): return s.b
+calls = []
 def post(url, **k):
-    sent.update(url=url, **k)
-    c = json.loads(k["json"]["input"][1]["content"].split("unavailable):\n")[1])
-    picks = [dict(ticker=x["ticker"], score=80, weight_pct=40 if i == 0 else 5, reason="<script>x</script>", main_risk="r") for i, x in enumerate(c[:15])]
-    picks.insert(0, dict(ticker="FAKE.NS", score=99, weight_pct=50, reason="", main_risk=""))
-    t = json.dumps({"market_view": "ok", "picks": picks})
-    return Resp({"output": [{"type": "web_search_call"}, {"type": "message", "content": [{"type": "output_text", "text": t}]}]})
+    sent.update(url=url, **k); b = k["json"]; name = b["text"]["format"]["name"]; calls.append((name, "tools" in b))
+    q = b["input"][1]["content"]
+    if name == "macro":
+        a = dict(summary="s", report="r", events=[dict(date="d", event="e", why_it_matters="w")],
+                 forecasts=[dict(item="Repo", next_month="1", next_quarter="2", market_expects="3")])
+    elif name == "scores":
+        cs = json.loads(q.split("COMPANIES: ")[1]); assert len(cs) <= P.BATCH and "prices" in cs[0]
+        a = dict(scores=[dict(ticker=c["ticker"], news="n", financials="f", valuation="v", outlook="o", score=30+int(c["ticker"][1:-3])) for c in cs]
+                 + [dict(ticker="FAKE.NS", news="", financials="", valuation="", outlook="", score=100)])
+    else:
+        c = json.loads(q.split("STOCKS: ")[1].split("\nETFS: ")[0]); etf = json.loads(q.split("\nETFS: ")[1]); assert len(c) >= 30 and etf
+        assert min(x["score"] for x in c[:30]) == 60      # exactly the 30 best of 60
+        w = dict(thesis="<script>x</script>", edge="e", risk="r")
+        a = dict(portfolio_view="ok", picks=[dict(ticker="FAKE.NS", weight_pct=50, **w), dict(ticker="GOLDBEES", weight_pct=5, **w)] +
+                 [dict(ticker=x["ticker"], weight_pct=40 if n == 0 else 5, **w) for n, x in enumerate(c[:14])])
+    return Resp({"output": [{"type": "web_search_call"}, {"type": "message", "content": [{"type": "output_text", "text": json.dumps(a)}]}]})
 
 def run(n, poster=post, key="k", args=()):
     env = {"XAI_API_KEY": key} if key else {}
     with mock.patch.object(P, "universe", lambda: uni), mock.patch.object(P, "prices", lambda _: upto(n)), \
-         mock.patch.object(P, "fundamentals", lambda t: {}), mock.patch.object(P.requests, "post", poster), \
+         mock.patch.object(P, "fundamentals", lambda t: {"beta": 1}), mock.patch.object(P, "headlines", lambda c: ["h"]), mock.patch.object(P.time, "sleep", lambda x: None), mock.patch.object(P.requests, "post", poster), \
          mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "argv", ["p", *args]):
         try: P.main()
         except SystemExit as e: code = e.code
@@ -42,7 +53,8 @@ N = len(days)
 code, s = run(N-30, key=None); assert code == 1 and "XAI_API_KEY" in s["error"] and s["cash"] == P.CAPITAL
 # picks are queued, nothing bought on the same day
 code, s = run(N-30); assert code == 0 and s["pending"] and not s["holdings"] and s["error"] is None
-w = s["pending"]["picks"]; assert "FAKE.NS" not in w and len(w) == 15
+w = s["pending"]["picks"]; assert "FAKE.NS" not in w and len(w) == 15 and w["GOLDBEES.NS"]["sector"] == "Gold"
+assert calls == [("macro", True)] + [("scores", False)]*6 + [("portfolio", True)] and len(s["scores"]) == 30
 assert max(p["weight"] for p in w.values()) <= P.MAX_WEIGHT+1e-6 and sum(p["weight"] for p in w.values()) <= .9+1e-6
 sec = {}
 for p in w.values(): sec[p["sector"]] = sec.get(p["sector"], 0)+p["weight"]
@@ -69,5 +81,11 @@ code, s4 = run(N-4); assert code == 0 and s4["pending"] and s4["last_rebalance"]
 code, s5 = run(N); assert not s5["pending"] and s5["cash"] >= 0
 v = sum(x["shares"]*x["last"] for x in s5["holdings"].values())+s5["cash"]; assert abs(v-s5["history"][-1]["value"]) < .02
 assert "<script>" not in P.PAGE.read_text()
-assert sent["url"].endswith("/v1/responses") and sent["json"]["tools"] == [{"type": "web_search"}]
+assert sent["url"].endswith("/v1/responses")
+# most scoring batches failing keeps the old portfolio
+def half(url, **k):
+    if k["json"]["text"]["format"]["name"] == "scores" and "S0.NS" in k["json"]["input"][1]["content"]+"": return bad()
+    if k["json"]["text"]["format"]["name"] == "scores" and "S15.NS" in k["json"]["input"][1]["content"]: return bad()
+    return post(url, **k)
+code, s6 = run(N, half, args=("--rebalance",)); assert code == 1 and "scored only 40 of 60" in s6["error"] and not s6["pending"] and s6["holdings"] == s5["holdings"]
 print("all passed", P.PAGE)
