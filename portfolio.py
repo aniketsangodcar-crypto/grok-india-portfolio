@@ -147,6 +147,19 @@ def grok(name, schema, prompt, search=False):
                               for c in o["content"] if c.get("type") == "output_text"))
 
 
+def check_key():
+    """Explain a bad key without printing any of it."""
+    k = os.environ["XAI_API_KEY"].strip()
+    if not k:
+        raise RuntimeError("XAI_API_KEY is empty")
+    if not k.startswith("xai-") or any(c.isspace() or c in "\"'=" for c in k):
+        raise RuntimeError("XAI_API_KEY does not look like an xAI key: it should start with xai- and have no spaces, quotes or = signs")
+    for host in dict.fromkeys([API, "https://api.x.ai/v1"]):
+        r = requests.get(f"{host}/models", headers={"Authorization": f"Bearer {k}"}, timeout=30)
+        print(f"Key check at {host}: HTTP {r.status_code}", r.text[:200] if not r.ok else
+              "models: " + ", ".join(m["id"] for m in r.json().get("data", []))[:400])
+
+
 def macro_report():
     return grok("macro", MACRO, """Search the web and write an Indian macro report for equity investors.
 Cover the past week's market news and list the most important Indian economic and political events of the next three months
@@ -375,6 +388,7 @@ def telegram(msg):
 
 
 def rebalance(s, px, uni):
+    check_key()
     macro = macro_report()                       # first call, so a bad key fails before anything is spent
     tech = technicals(px, uni, 10e7)             # Rs 10 crore a day
     if len(tech) < FINALISTS:

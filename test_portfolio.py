@@ -39,10 +39,10 @@ def post(url, **k):
                  [dict(ticker=x["ticker"], weight_pct=40 if n == 0 else 5, **w) for n, x in enumerate(c[:14])])
     return Resp({"output": [{"type": "web_search_call"}, {"type": "message", "content": [{"type": "output_text", "text": json.dumps(a)}]}]})
 
-def run(n, poster=post, key="k", args=()):
+def run(n, poster=post, key="xai-k", args=()):
     env = {"XAI_API_KEY": key} if key else {}
     with mock.patch.object(P, "universe", lambda: uni), mock.patch.object(P, "prices", lambda _: upto(n)), \
-         mock.patch.object(P, "fundamentals", lambda t: {"beta": 1}), mock.patch.object(P, "headlines", lambda c: ["h"]), mock.patch.object(P.time, "sleep", lambda x: None), mock.patch.object(P.requests, "post", poster), \
+         mock.patch.object(P, "fundamentals", lambda t: {"beta": 1}), mock.patch.object(P.requests, "get", lambda *a, **k: type("G", (), dict(ok=True, status_code=200, json=lambda s: {"data": []}))()), mock.patch.object(P, "headlines", lambda c: ["h"]), mock.patch.object(P.time, "sleep", lambda x: None), mock.patch.object(P.requests, "post", poster), \
          mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "argv", ["p", *args]):
         try: P.main()
         except SystemExit as e: code = e.code
@@ -51,6 +51,7 @@ def run(n, poster=post, key="k", args=()):
 N = len(days)
 # no key: fails loudly, still saves
 code, s = run(N-30, key=None); assert code == 1 and "XAI_API_KEY" in s["error"] and s["cash"] == P.CAPITAL
+code, s = run(N-30, key="XAI_API_KEY=xai-k"); assert code == 1 and "does not look like" in s["error"]
 # picks are queued, nothing bought on the same day
 code, s = run(N-30); assert code == 0 and s["pending"] and not s["holdings"] and s["error"] is None
 w = s["pending"]["picks"]; assert "FAKE.NS" not in w and len(w) == 15 and w["GOLDBEES.NS"]["sector"] == "Gold"
