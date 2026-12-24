@@ -1,3 +1,5 @@
+> **Moved.** This tool now lives in [wave-screener](https://github.com/aniketsangodcar-crypto/wave-screener/tree/main/tools/grok) and at https://aniketsangodcar-crypto.github.io/wave-screener/grok/. This repo is kept for its history.
+
 # Grok India Portfolio
 
 Each month Grok scores the Nifty 200 and builds a 15-asset Indian portfolio. It is tracked daily with Rs 10 lakh of paper money against a Nifty 50 ETF, and never places real orders.

@@ -1,7 +1,6 @@
 name: portfolio
 on:
-  schedule:
-    - cron: "47 11 * * 1-5"   # 5:17 pm IST, Mon-Fri
+  # schedule removed 24 Dec 2026: wave-screener now runs this
   workflow_dispatch:
     inputs:
       rebalance:
